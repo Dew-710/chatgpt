@@ -1,0 +1,833 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Codex Desk - giao diện hỏi đáp với Codex API" />
+  <link rel="icon" href="data:," />
+  <title>Codex Desk · API chat console</title>
+  <script>
+    // Fallback icon set keeps the static app usable without a network connection.
+    window.lucide = {
+      createIcons() {
+        const glyphs = { plus: '+', 'sliders-horizontal': '☷', menu: '≡', download: '↓', 'settings-2': '⚙', bug: '⌁', network: '⌘', 'list-checks': '☑', 'wand-sparkles': '✦', 'message-square': '□', activity: '◌', 'shield-check': '✓', 'trash-2': '⌫', check: '✓', x: '×', eye: '◉', 'eye-off': '◌', 'triangle-alert': '!' , 'arrow-up': '↑', copy: '▣' };
+        document.querySelectorAll('[data-lucide]').forEach((node) => {
+          const name = node.getAttribute('data-lucide');
+          if (!node.dataset.iconReady) {
+            node.textContent = glyphs[name] || '•';
+            node.dataset.iconReady = 'true';
+            node.setAttribute('aria-hidden', 'true');
+          }
+        });
+      }
+    };
+  </script>
+  <style>
+    :root {
+      --ink: #f3f6f2;
+      --ink-soft: #a9b2af;
+      --ink-dim: #6f7976;
+      --canvas: #0d1110;
+      --panel: #121716;
+      --panel-2: #171d1b;
+      --panel-3: #1c2421;
+      --line: #28302d;
+      --line-soft: #202724;
+      --accent: #d2f86a;
+      --accent-ink: #122007;
+      --cyan: #7ce8df;
+      --danger: #ff8d89;
+      --warning: #ffd28a;
+      --shadow: 0 20px 70px rgba(0, 0, 0, .3);
+      --radius: 10px;
+      --font: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { min-height: 100%; }
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: var(--font);
+      font-size: 14px;
+      letter-spacing: 0;
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input, textarea, select { font: inherit; letter-spacing: 0; }
+    button { cursor: pointer; }
+    button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+      outline: 2px solid var(--cyan);
+      outline-offset: 2px;
+    }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+    .icon { width: 16px; height: 16px; stroke-width: 1.8; flex: 0 0 auto; }
+    .icon-sm { width: 14px; height: 14px; }
+
+    .app-shell {
+      display: grid;
+      grid-template-columns: 252px minmax(0, 1fr) 292px;
+      height: 100vh;
+      min-height: 650px;
+      overflow: hidden;
+      background: var(--canvas);
+    }
+
+    .sidebar {
+      display: flex;
+      min-width: 0;
+      flex-direction: column;
+      border-right: 1px solid var(--line);
+      background: #0f1412;
+    }
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      height: 68px;
+      padding: 0 20px;
+      border-bottom: 1px solid var(--line-soft);
+    }
+    .brand-mark {
+      position: relative;
+      display: grid;
+      width: 28px;
+      height: 28px;
+      grid-template-columns: repeat(2, 1fr);
+      grid-template-rows: repeat(2, 1fr);
+      gap: 3px;
+      padding: 4px;
+      border: 1px solid #6a823c;
+      border-radius: 8px;
+      background: #172210;
+    }
+    .brand-mark span { border-radius: 2px; background: var(--accent); }
+    .brand-mark span:nth-child(2), .brand-mark span:nth-child(3) { opacity: .64; }
+    .brand-mark span:nth-child(4) { opacity: .28; }
+    .brand-name { font-size: 15px; font-weight: 700; line-height: 1; }
+    .brand-tag { margin-top: 4px; color: var(--ink-dim); font-size: 10px; text-transform: uppercase; letter-spacing: .11em; }
+
+    .sidebar-inner { padding: 17px 13px 12px; overflow: auto; }
+    .new-chat {
+      display: flex;
+      width: 100%;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 40px;
+      border: 1px solid #6d823a;
+      border-radius: 8px;
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-weight: 700;
+      transition: transform .16s ease, filter .16s ease;
+    }
+    .new-chat:hover { filter: brightness(1.07); transform: translateY(-1px); }
+    .section-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 24px 8px 8px;
+      color: var(--ink-dim);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+    .history-list { display: grid; gap: 3px; }
+    .history-item {
+      display: flex;
+      width: 100%;
+      align-items: center;
+      gap: 9px;
+      padding: 10px 9px;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--ink-soft);
+      text-align: left;
+    }
+    .history-item:hover { background: var(--panel-2); color: var(--ink); }
+    .history-item.active { border-color: #34443a; background: #1b241f; color: var(--ink); }
+    .history-item .history-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+    .history-item .history-date { color: var(--ink-dim); font-size: 10px; }
+    .history-empty { padding: 12px 9px; color: var(--ink-dim); font-size: 12px; line-height: 1.5; }
+    .sidebar-footer { margin-top: auto; padding: 12px 13px 16px; border-top: 1px solid var(--line-soft); }
+    .connection-card {
+      padding: 11px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #141a17;
+    }
+    .connection-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .connection-label { color: var(--ink-soft); font-size: 11px; }
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warning); box-shadow: 0 0 0 3px rgba(255,210,138,.11); }
+    .status-dot.online { background: var(--accent); box-shadow: 0 0 0 3px rgba(210,248,106,.11); }
+    .connection-model { margin-top: 5px; overflow: hidden; color: var(--ink); font-family: var(--mono); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+    .connection-meta { margin-top: 9px; color: var(--ink-dim); font-size: 10px; line-height: 1.45; }
+    .sidebar-settings {
+      display: flex;
+      width: 100%;
+      align-items: center;
+      gap: 9px;
+      margin-top: 9px;
+      padding: 8px 4px;
+      border: 0;
+      background: transparent;
+      color: var(--ink-soft);
+      text-align: left;
+      font-size: 12px;
+    }
+    .sidebar-settings:hover { color: var(--ink); }
+
+    .main-panel { display: flex; min-width: 0; flex-direction: column; background: #101513; }
+    .topbar {
+      display: flex;
+      min-height: 68px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 0 24px;
+      border-bottom: 1px solid var(--line);
+      background: #111715;
+    }
+    .topbar-left { display: flex; min-width: 0; align-items: center; gap: 11px; }
+    .mobile-menu, .topbar-icon {
+      display: inline-flex;
+      width: 32px;
+      height: 32px;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: transparent;
+      color: var(--ink-soft);
+    }
+    .mobile-menu { display: none; }
+    .mobile-menu:hover, .topbar-icon:hover { border-color: #52635c; color: var(--ink); }
+    .chat-heading { min-width: 0; }
+    .chat-title { overflow: hidden; font-size: 14px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+    .chat-subtitle { margin-top: 3px; color: var(--ink-dim); font-size: 11px; }
+    .topbar-actions { display: flex; align-items: center; gap: 7px; }
+    .topbar-actions .topbar-icon { position: relative; }
+    .kbd { padding: 2px 5px; border: 1px solid #39433e; border-radius: 4px; color: var(--ink-dim); font-family: var(--mono); font-size: 10px; }
+
+    .transcript { flex: 1; min-height: 0; overflow: auto; scroll-behavior: smooth; }
+    .transcript-inner { width: min(820px, calc(100% - 48px)); margin: 0 auto; padding: 34px 0 22px; }
+    .welcome { padding: 52px 0 36px; }
+    .welcome-kicker { display: inline-flex; align-items: center; gap: 7px; color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+    .welcome-kicker::before { width: 19px; height: 1px; background: var(--accent); content: ""; }
+    .welcome h1 { max-width: 660px; margin: 16px 0 10px; font-size: clamp(30px, 4vw, 47px); font-weight: 670; line-height: 1.06; letter-spacing: 0; }
+    .welcome p { max-width: 560px; margin: 0; color: var(--ink-soft); font-size: 15px; line-height: 1.65; }
+    .prompt-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 28px; }
+    .prompt-chip { display: flex; min-height: 62px; align-items: flex-start; gap: 10px; padding: 12px 13px; border: 1px solid var(--line); border-radius: 8px; background: #151b18; color: var(--ink-soft); text-align: left; line-height: 1.35; transition: border-color .16s ease, background .16s ease, color .16s ease; }
+    .prompt-chip:hover { border-color: #53644c; background: #1a231c; color: var(--ink); }
+    .prompt-chip .icon { margin-top: 1px; color: var(--cyan); }
+
+    .message-list { display: grid; gap: 27px; }
+    .message { display: grid; grid-template-columns: 29px minmax(0, 1fr); gap: 11px; }
+    .message-avatar { display: flex; width: 29px; height: 29px; align-items: center; justify-content: center; border: 1px solid #36403b; border-radius: 7px; background: #171e1b; color: var(--cyan); font-family: var(--mono); font-size: 10px; font-weight: 700; }
+    .message.user .message-avatar { border-color: #596c35; background: #202b17; color: var(--accent); }
+    .message-body { min-width: 0; }
+    .message-meta { display: flex; align-items: center; gap: 8px; margin: 2px 0 7px; color: var(--ink-dim); font-size: 10px; }
+    .message-name { color: var(--ink-soft); font-size: 11px; font-weight: 650; }
+    .message-content { color: #e5eae6; font-size: 14px; line-height: 1.68; white-space: pre-wrap; word-break: break-word; }
+    .message.user .message-content { color: #f1f5ef; }
+    .message-actions { display: flex; align-items: center; gap: 4px; margin-top: 8px; opacity: 0; transition: opacity .14s ease; }
+    .message:hover .message-actions, .message-actions:focus-within { opacity: 1; }
+    .mini-button { display: inline-flex; align-items: center; gap: 5px; padding: 4px 7px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--ink-dim); font-size: 10px; }
+    .mini-button:hover { border-color: var(--line); background: var(--panel-2); color: var(--ink-soft); }
+    .typing { display: inline-flex; align-items: center; gap: 4px; padding-top: 4px; }
+    .typing span { width: 5px; height: 5px; border-radius: 50%; background: var(--cyan); animation: pulse 1.1s infinite ease-in-out; }
+    .typing span:nth-child(2) { animation-delay: .13s; }
+    .typing span:nth-child(3) { animation-delay: .26s; }
+    @keyframes pulse { 0%, 70%, 100% { opacity: .25; transform: translateY(0); } 35% { opacity: 1; transform: translateY(-3px); } }
+    .error-box { padding: 11px 13px; border: 1px solid #643c3a; border-radius: 7px; background: #271716; color: #ffc4c1; font-size: 12px; line-height: 1.5; }
+
+    .composer-wrap { padding: 0 24px 22px; border-top: 1px solid var(--line-soft); background: #111715; }
+    .composer { position: relative; width: min(820px, 100%); margin: 16px auto 0; border: 1px solid #35433b; border-radius: 10px; background: #171e1b; box-shadow: var(--shadow); transition: border-color .16s ease, box-shadow .16s ease; }
+    .composer:focus-within { border-color: #71834c; box-shadow: 0 0 0 3px rgba(210,248,106,.08), var(--shadow); }
+    .composer textarea { display: block; width: 100%; min-height: 92px; max-height: 210px; resize: vertical; padding: 15px 16px 10px; border: 0; outline: 0; background: transparent; color: var(--ink); line-height: 1.5; }
+    .composer textarea::placeholder { color: #6e7b75; }
+    .composer-footer { display: flex; align-items: center; justify-content: space-between; gap: 9px; padding: 8px 10px 10px 14px; }
+    .composer-meta { display: flex; min-width: 0; align-items: center; gap: 8px; color: var(--ink-dim); font-size: 10px; }
+    .model-chip { max-width: 260px; overflow: hidden; padding: 5px 8px; border: 1px solid var(--line); border-radius: 5px; color: var(--ink-soft); font-family: var(--mono); text-overflow: ellipsis; white-space: nowrap; }
+    .send-button { display: inline-flex; min-width: 86px; height: 35px; align-items: center; justify-content: center; gap: 7px; border: 1px solid #71883b; border-radius: 7px; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 750; transition: filter .16s ease; }
+    .send-button:hover { filter: brightness(1.08); }
+    .send-button:disabled { cursor: not-allowed; filter: grayscale(.35); opacity: .5; }
+    .composer-hint { width: min(820px, 100%); margin: 9px auto 0; color: var(--ink-dim); font-size: 10px; text-align: center; }
+
+    .inspector { display: flex; min-width: 0; flex-direction: column; border-left: 1px solid var(--line); background: #0f1412; }
+    .inspector-header { display: flex; height: 68px; align-items: center; justify-content: space-between; padding: 0 18px; border-bottom: 1px solid var(--line); }
+    .inspector-title { font-size: 12px; font-weight: 700; }
+    .inspector-scroll { min-height: 0; overflow: auto; padding: 18px; }
+    .inspector-section { padding-bottom: 18px; margin-bottom: 18px; border-bottom: 1px solid var(--line-soft); }
+    .inspector-section:last-child { border-bottom: 0; }
+    .inspector-label { margin-bottom: 9px; color: var(--ink-dim); font-size: 10px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+    .quick-stat { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 9px 0; color: var(--ink-soft); font-size: 11px; }
+    .quick-stat strong { color: var(--ink); font-family: var(--mono); font-size: 11px; font-weight: 500; }
+    .callout { padding: 11px 12px; border: 1px solid #394a3b; border-radius: 7px; background: #182019; color: #c7d2c7; font-size: 11px; line-height: 1.55; }
+    .callout .callout-head { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; color: var(--accent); font-weight: 700; }
+    .debug-empty { color: var(--ink-dim); font-size: 11px; line-height: 1.55; }
+    .debug-pre { max-height: 210px; overflow: auto; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: #0b0f0e; color: #b6c7bc; font-family: var(--mono); font-size: 10px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+    .inspector-button { display: flex; width: 100%; align-items: center; justify-content: center; gap: 7px; min-height: 35px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; background: transparent; color: var(--ink-soft); font-size: 11px; }
+    .inspector-button:hover { border-color: #52635c; color: var(--ink); }
+
+    .modal-backdrop { position: fixed; z-index: 10; inset: 0; display: none; align-items: center; justify-content: center; padding: 20px; background: rgba(3, 6, 5, .74); }
+    .modal-backdrop.open { display: flex; }
+    .settings-modal { width: min(570px, 100%); max-height: min(720px, calc(100vh - 40px)); overflow: auto; border: 1px solid #37463e; border-radius: 10px; background: #151b18; box-shadow: 0 30px 100px rgba(0,0,0,.5); }
+    .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding: 18px 20px; border-bottom: 1px solid var(--line); }
+    .modal-head h2 { margin: 0; font-size: 15px; }
+    .modal-head p { margin: 5px 0 0; color: var(--ink-dim); font-size: 11px; }
+    .close-button { display: inline-flex; width: 30px; height: 30px; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--ink-soft); }
+    .close-button:hover { border-color: var(--line); background: var(--panel-2); color: var(--ink); }
+    .modal-body { display: grid; gap: 16px; padding: 19px 20px; }
+    .field { display: grid; gap: 7px; }
+    .field label { color: var(--ink-soft); font-size: 11px; font-weight: 650; }
+    .field-hint { color: var(--ink-dim); font-size: 10px; line-height: 1.45; }
+    .input-row { display: flex; align-items: stretch; }
+    .field input, .field textarea, .field select { width: 100%; min-height: 38px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 7px; outline: 0; background: #0f1412; color: var(--ink); }
+    .field textarea { min-height: 84px; resize: vertical; line-height: 1.5; }
+    .field input:focus, .field textarea:focus, .field select:focus { border-color: #778c55; box-shadow: 0 0 0 3px rgba(210,248,106,.07); }
+    .input-row input { border-radius: 7px 0 0 7px; }
+    .reveal-key { display: inline-flex; width: 40px; align-items: center; justify-content: center; border: 1px solid var(--line); border-left: 0; border-radius: 0 7px 7px 0; background: #141a17; color: var(--ink-dim); }
+    .reveal-key:hover { color: var(--ink); }
+    .range-row { display: grid; grid-template-columns: 1fr 46px; align-items: center; gap: 10px; }
+    input[type="range"] { min-height: 0; padding: 0; accent-color: var(--accent); }
+    .range-value { padding: 7px 6px; border: 1px solid var(--line); border-radius: 5px; color: var(--ink-soft); font-family: var(--mono); font-size: 11px; text-align: center; }
+    .security-note { display: flex; align-items: flex-start; gap: 9px; padding: 11px; border: 1px solid #5b4630; border-radius: 7px; background: #251e15; color: #e8cda7; font-size: 11px; line-height: 1.5; }
+    .security-note .icon { margin-top: 1px; color: var(--warning); }
+    .modal-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 15px 20px; border-top: 1px solid var(--line); }
+    .text-button { padding: 8px 0; border: 0; background: transparent; color: var(--danger); font-size: 11px; }
+    .text-button:hover { text-decoration: underline; }
+    .modal-actions { display: flex; gap: 8px; }
+    .secondary-button, .primary-button { min-height: 36px; padding: 8px 13px; border-radius: 7px; font-size: 11px; font-weight: 650; }
+    .secondary-button { border: 1px solid var(--line); background: transparent; color: var(--ink-soft); }
+    .secondary-button:hover { border-color: #52635c; color: var(--ink); }
+    .primary-button { border: 1px solid #71883b; background: var(--accent); color: var(--accent-ink); }
+    .primary-button:hover { filter: brightness(1.08); }
+
+    .mobile-scrim { position: fixed; z-index: 4; inset: 0; display: none; background: rgba(3, 6, 5, .58); }
+    .toast { position: fixed; z-index: 20; right: 18px; bottom: 18px; display: flex; max-width: min(360px, calc(100vw - 36px)); align-items: center; gap: 8px; padding: 11px 13px; border: 1px solid #43513e; border-radius: 7px; background: #1c261d; color: #d6ead3; box-shadow: var(--shadow); font-size: 12px; opacity: 0; pointer-events: none; transform: translateY(8px); transition: opacity .18s ease, transform .18s ease; }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    @media (max-width: 1120px) {
+      .app-shell { grid-template-columns: 232px minmax(0, 1fr); }
+      .inspector { display: none; }
+    }
+    @media (max-width: 760px) {
+      .app-shell { display: block; min-height: 100svh; height: 100svh; }
+      .sidebar { position: fixed; z-index: 5; inset: 0 auto 0 0; width: min(300px, 86vw); transform: translateX(-102%); transition: transform .2s ease; box-shadow: 18px 0 55px rgba(0,0,0,.32); }
+      .sidebar.open { transform: translateX(0); }
+      .mobile-scrim.open { display: block; }
+      .mobile-menu { display: inline-flex; }
+      .topbar { min-height: 60px; padding: 0 14px; }
+      .topbar-actions .kbd { display: none; }
+      .transcript-inner { width: calc(100% - 30px); padding-top: 25px; }
+      .welcome { padding: 34px 0 27px; }
+      .welcome h1 { font-size: 33px; }
+      .prompt-grid { grid-template-columns: 1fr; }
+      .composer-wrap { padding: 0 14px 15px; }
+      .composer { margin-top: 12px; }
+      .composer textarea { min-height: 83px; }
+      .composer-hint { font-size: 9px; }
+      .model-chip { max-width: 160px; }
+    }
+    @media (max-width: 430px) {
+      .topbar-actions .topbar-icon:nth-child(2) { display: none; }
+      .composer-footer { align-items: flex-end; }
+      .composer-meta { max-width: calc(100% - 95px); }
+      .model-chip { max-width: 130px; }
+      .send-button { min-width: 76px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Thanh bên">
+      <div class="brand-row">
+        <div class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+        <div>
+          <div class="brand-name">Codex Desk</div>
+          <div class="brand-tag">API chat console</div>
+        </div>
+      </div>
+      <div class="sidebar-inner">
+        <button class="new-chat" id="newChatBtn" type="button"><i data-lucide="plus" class="icon"></i> Cuộc trò chuyện mới</button>
+        <div class="section-label"><span>Lịch sử</span><span id="historyCount">0</span></div>
+        <div class="history-list" id="historyList"></div>
+      </div>
+      <div class="sidebar-footer">
+        <div class="connection-card">
+          <div class="connection-top"><span class="connection-label">Kết nối hiện tại</span><span class="status-dot" id="connectionDot"></span></div>
+          <div class="connection-model" id="sidebarModel">gpt-5.6 · high</div>
+          <div class="connection-meta" id="connectionMeta">Chưa có API key · đang ở demo mode</div>
+        </div>
+        <button class="sidebar-settings" id="openSettingsBtn" type="button"><i data-lucide="sliders-horizontal" class="icon"></i> Cấu hình API</button>
+      </div>
+    </aside>
+
+    <main class="main-panel">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="mobile-menu" id="mobileMenuBtn" type="button" aria-label="Mở lịch sử"><i data-lucide="menu" class="icon"></i></button>
+          <div class="chat-heading">
+            <div class="chat-title" id="chatTitle">Cuộc trò chuyện mới</div>
+            <div class="chat-subtitle" id="chatSubtitle">Hỏi Codex về code, ý tưởng và cách giải quyết vấn đề</div>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <span class="kbd">⌘ K</span>
+          <button class="topbar-icon" id="exportBtn" type="button" aria-label="Xuất cuộc trò chuyện" title="Xuất cuộc trò chuyện"><i data-lucide="download" class="icon"></i></button>
+          <button class="topbar-icon" id="topSettingsBtn" type="button" aria-label="Mở cấu hình API" title="Cấu hình API"><i data-lucide="settings-2" class="icon"></i></button>
+        </div>
+      </header>
+
+      <section class="transcript" id="transcript" aria-live="polite">
+        <div class="transcript-inner">
+          <div class="welcome" id="welcomeState">
+            <div class="welcome-kicker">Codex workspace</div>
+            <h1>Bắt đầu một cuộc trò chuyện rõ ràng hơn.</h1>
+            <p>Kết nối API của bạn, đặt câu hỏi và giữ lại mạch suy nghĩ trong một không gian làm việc gọn gàng.</p>
+            <div class="prompt-grid">
+              <button class="prompt-chip" type="button" data-prompt="Đọc đoạn code này và chỉ ra 3 lỗi quan trọng nhất, kèm cách sửa cụ thể."><i data-lucide="bug" class="icon"></i><span>Rà soát lỗi trong một đoạn code</span></button>
+              <button class="prompt-chip" type="button" data-prompt="Giải thích kiến trúc này như cho một kỹ sư mới vào team, sau đó đề xuất cách đơn giản hóa."><i data-lucide="network" class="icon"></i><span>Giải thích một kiến trúc phức tạp</span></button>
+              <button class="prompt-chip" type="button" data-prompt="Viết một kế hoạch triển khai theo từng bước, có rủi ro và cách kiểm chứng cho tính năng này."><i data-lucide="list-checks" class="icon"></i><span>Lập kế hoạch triển khai</span></button>
+              <button class="prompt-chip" type="button" data-prompt="Biến yêu cầu sau thành một prompt ngắn, rõ và có tiêu chí đầu ra để dùng lại nhiều lần."><i data-lucide="wand-sparkles" class="icon"></i><span>Tối ưu một prompt đang có</span></button>
+            </div>
+          </div>
+          <div class="message-list" id="messageList"></div>
+        </div>
+      </section>
+
+      <div class="composer-wrap">
+        <form class="composer" id="composerForm">
+          <label class="sr-only" for="promptInput">Nội dung câu hỏi</label>
+          <textarea id="promptInput" rows="3" placeholder="Hỏi Codex bất cứ điều gì..." autocomplete="off"></textarea>
+          <div class="composer-footer">
+            <div class="composer-meta"><span class="model-chip" id="composerModel">gpt-5.6 · high</span><span id="modeLabel">demo mode</span></div>
+            <button class="send-button" id="sendBtn" type="submit"><i data-lucide="arrow-up" class="icon icon-sm"></i><span>Gửi</span></button>
+          </div>
+        </form>
+        <div class="composer-hint">Enter để gửi · Shift + Enter để xuống dòng · API key chỉ nằm trong trình duyệt này</div>
+      </div>
+    </main>
+
+    <aside class="inspector" aria-label="Thông tin phiên">
+      <div class="inspector-header"><span class="inspector-title">Thông tin phiên</span><i data-lucide="activity" class="icon" style="color: var(--cyan)"></i></div>
+      <div class="inspector-scroll">
+        <section class="inspector-section">
+          <div class="inspector-label">Tóm tắt</div>
+          <div class="quick-stat"><span>Tin nhắn</span><strong id="messageCount">0</strong></div>
+          <div class="quick-stat"><span>Tokens ước tính</span><strong id="tokenCount">0</strong></div>
+          <div class="quick-stat"><span>Trạng thái</span><strong id="inspectorStatus">Demo</strong></div>
+        </section>
+        <section class="inspector-section">
+          <div class="inspector-label">Ghi chú kết nối</div>
+          <div class="callout"><div class="callout-head"><i data-lucide="shield-check" class="icon icon-sm"></i><span>Khóa của bạn ở đâu?</span></div>API key được giữ trong localStorage của trình duyệt để lần sau dùng lại. Hãy dùng key giới hạn quyền khi chạy app trên máy cá nhân.</div>
+        </section>
+        <section class="inspector-section">
+          <div class="inspector-label">Phản hồi gần nhất</div>
+          <div id="debugOutput" class="debug-empty">Chưa có request nào. Khi gọi API, response thô sẽ xuất hiện ở đây để bạn kiểm tra nhanh.</div>
+        </section>
+        <section class="inspector-section">
+          <button class="inspector-button" id="clearChatBtn" type="button"><i data-lucide="trash-2" class="icon icon-sm"></i> Xóa nội dung phiên này</button>
+        </section>
+      </div>
+    </aside>
+  </div>
+
+  <div class="mobile-scrim" id="mobileScrim"></div>
+
+  <div class="modal-backdrop" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="settings-modal">
+      <div class="modal-head">
+        <div><h2 id="settingsTitle">Cấu hình Codex API</h2><p>Thiết lập một lần, dùng lại trong các cuộc trò chuyện sau.</p></div>
+        <button class="close-button" id="closeSettingsBtn" type="button" aria-label="Đóng cấu hình"><i data-lucide="x" class="icon"></i></button>
+      </div>
+      <form id="settingsForm">
+        <div class="modal-body">
+          <div class="field">
+            <label for="apiKeyInput">API key</label>
+            <div class="input-row"><input id="apiKeyInput" type="password" placeholder="sk-..." autocomplete="off" /><button class="reveal-key" id="revealKeyBtn" type="button" aria-label="Hiện API key" title="Hiện API key"><i data-lucide="eye" class="icon"></i></button></div>
+            <div class="field-hint">Bỏ trống để dùng demo mode. Key không được gửi đi đâu ngoài endpoint bạn nhập.</div>
+          </div>
+          <div class="field">
+            <label for="endpointInput">Endpoint</label>
+            <input id="endpointInput" type="url" placeholder="https://api.openai.com/v1/responses" autocomplete="off" />
+            <div class="field-hint">Responses API dùng body chuẩn Responses. Endpoint có đuôi <code>/chat/completions</code> sẽ dùng format Chat Completions.</div>
+          </div>
+          <div class="field">
+            <label for="modelInput">Model cố định</label>
+            <input id="modelInput" type="text" value="gpt-5.6" readonly aria-readonly="true" autocomplete="off" />
+            <div class="field-hint">Codex Desk luôn gửi model <code>gpt-5.6</code> với reasoning effort <code>high</code>.</div>
+          </div>
+          <div class="field">
+            <label for="temperatureInput">Temperature</label>
+            <div class="range-row"><input id="temperatureInput" type="range" min="0" max="1.2" step="0.1" value="0.2" /><span class="range-value" id="temperatureValue">0.2</span></div>
+            <div class="field-hint">Giá trị thấp cho câu trả lời ổn định hơn. Một số model có thể bỏ qua tham số này.</div>
+          </div>
+          <div class="field">
+            <label for="systemPromptInput">System prompt tùy chọn</label>
+            <textarea id="systemPromptInput" placeholder="Bạn là một kỹ sư phần mềm thực tế, trả lời bằng tiếng Việt..."></textarea>
+          </div>
+          <div class="security-note"><i data-lucide="triangle-alert" class="icon"></i><span>Đây là ứng dụng chạy trực tiếp trên trình duyệt. Không đưa API key thật vào bản deploy công khai. Với môi trường team, nên đặt một backend proxy có kiểm soát quyền.</span></div>
+        </div>
+        <div class="modal-footer"><button class="text-button" id="clearKeyBtn" type="button">Xóa API key đã lưu</button><div class="modal-actions"><button class="secondary-button" id="cancelSettingsBtn" type="button">Hủy</button><button class="primary-button" type="submit">Lưu cấu hình</button></div></div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"><i data-lucide="check" class="icon icon-sm"></i><span id="toastText"></span></div>
+
+  <script>
+    const CONFIG_KEY = 'codex-desk-config-v1';
+    const HISTORY_KEY = 'codex-desk-history-v1';
+    const FIXED_MODEL = 'gpt-5.6';
+    const FIXED_REASONING_EFFORT = 'high';
+    const DEFAULT_CONFIG = {
+      apiKey: '',
+      endpoint: 'https://api.openai.com/v1/responses',
+      model: FIXED_MODEL,
+      reasoningEffort: FIXED_REASONING_EFFORT,
+      temperature: 0.2,
+      systemPrompt: 'Bạn là một kỹ sư phần mềm thực tế. Trả lời rõ ràng, có cấu trúc và ưu tiên ví dụ có thể áp dụng.'
+    };
+
+    const state = {
+      config: loadConfig(),
+      histories: loadHistories(),
+      activeId: null,
+      messages: [],
+      isLoading: false,
+      lastResponse: null
+    };
+
+    const els = {
+      sidebar: document.getElementById('sidebar'),
+      mobileScrim: document.getElementById('mobileScrim'),
+      historyList: document.getElementById('historyList'),
+      historyCount: document.getElementById('historyCount'),
+      newChatBtn: document.getElementById('newChatBtn'),
+      openSettingsBtn: document.getElementById('openSettingsBtn'),
+      topSettingsBtn: document.getElementById('topSettingsBtn'),
+      mobileMenuBtn: document.getElementById('mobileMenuBtn'),
+      settingsModal: document.getElementById('settingsModal'),
+      settingsForm: document.getElementById('settingsForm'),
+      closeSettingsBtn: document.getElementById('closeSettingsBtn'),
+      cancelSettingsBtn: document.getElementById('cancelSettingsBtn'),
+      clearKeyBtn: document.getElementById('clearKeyBtn'),
+      revealKeyBtn: document.getElementById('revealKeyBtn'),
+      apiKeyInput: document.getElementById('apiKeyInput'),
+      endpointInput: document.getElementById('endpointInput'),
+      modelInput: document.getElementById('modelInput'),
+      temperatureInput: document.getElementById('temperatureInput'),
+      temperatureValue: document.getElementById('temperatureValue'),
+      systemPromptInput: document.getElementById('systemPromptInput'),
+      promptInput: document.getElementById('promptInput'),
+      composerForm: document.getElementById('composerForm'),
+      sendBtn: document.getElementById('sendBtn'),
+      transcript: document.getElementById('transcript'),
+      welcomeState: document.getElementById('welcomeState'),
+      messageList: document.getElementById('messageList'),
+      chatTitle: document.getElementById('chatTitle'),
+      chatSubtitle: document.getElementById('chatSubtitle'),
+      sidebarModel: document.getElementById('sidebarModel'),
+      connectionMeta: document.getElementById('connectionMeta'),
+      connectionDot: document.getElementById('connectionDot'),
+      composerModel: document.getElementById('composerModel'),
+      modeLabel: document.getElementById('modeLabel'),
+      messageCount: document.getElementById('messageCount'),
+      tokenCount: document.getElementById('tokenCount'),
+      inspectorStatus: document.getElementById('inspectorStatus'),
+      debugOutput: document.getElementById('debugOutput'),
+      clearChatBtn: document.getElementById('clearChatBtn'),
+      exportBtn: document.getElementById('exportBtn'),
+      toast: document.getElementById('toast'),
+      toastText: document.getElementById('toastText')
+    };
+
+    function loadConfig() {
+      try { return { ...DEFAULT_CONFIG, ...(JSON.parse(localStorage.getItem(CONFIG_KEY) || '{}')), model: FIXED_MODEL, reasoningEffort: FIXED_REASONING_EFFORT }; }
+      catch { return { ...DEFAULT_CONFIG }; }
+    }
+    function loadHistories() {
+      try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); }
+      catch { return []; }
+    }
+    function persistConfig() { localStorage.setItem(CONFIG_KEY, JSON.stringify(state.config)); }
+    function persistHistories() { localStorage.setItem(HISTORY_KEY, JSON.stringify(state.histories.slice(0, 30))); }
+    function uid() { return `${Date.now()}-${Math.random().toString(16).slice(2)}`; }
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>'"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[char]));
+    }
+    function formatDate(timestamp) {
+      return new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit' }).format(new Date(timestamp));
+    }
+    function estimateTokens(messages) {
+      return Math.max(0, Math.round(messages.reduce((sum, message) => sum + message.content.length, 0) / 3.8));
+    }
+    function showToast(text) {
+      els.toastText.textContent = text;
+      els.toast.classList.add('show');
+      window.clearTimeout(showToast.timer);
+      showToast.timer = window.setTimeout(() => els.toast.classList.remove('show'), 2400);
+    }
+    function closeMobileSidebar() {
+      els.sidebar.classList.remove('open');
+      els.mobileScrim.classList.remove('open');
+    }
+    function openMobileSidebar() {
+      els.sidebar.classList.add('open');
+      els.mobileScrim.classList.add('open');
+    }
+    function setSettingsInputs() {
+      els.apiKeyInput.value = state.config.apiKey || '';
+      els.endpointInput.value = state.config.endpoint || DEFAULT_CONFIG.endpoint;
+      els.modelInput.value = state.config.model || DEFAULT_CONFIG.model;
+      els.temperatureInput.value = String(state.config.temperature ?? DEFAULT_CONFIG.temperature);
+      els.temperatureValue.textContent = String(state.config.temperature ?? DEFAULT_CONFIG.temperature);
+      els.systemPromptInput.value = state.config.systemPrompt || '';
+    }
+    function openSettings() {
+      setSettingsInputs();
+      els.settingsModal.classList.add('open');
+      window.setTimeout(() => els.apiKeyInput.focus(), 80);
+    }
+    function closeSettings() { els.settingsModal.classList.remove('open'); }
+    function updateConnectionUI() {
+      const hasKey = Boolean(state.config.apiKey.trim());
+      const model = FIXED_MODEL;
+      const modelLabel = `${model} · ${FIXED_REASONING_EFFORT}`;
+      els.sidebarModel.textContent = modelLabel;
+      els.composerModel.textContent = modelLabel;
+      els.modeLabel.textContent = hasKey ? 'API connected' : 'demo mode';
+      els.connectionMeta.textContent = hasKey ? `Đã có key · ${state.config.endpoint.replace(/^https?:\/\//, '').split('/')[0]}` : 'Chưa có API key · đang ở demo mode';
+      els.connectionDot.classList.toggle('online', hasKey);
+      els.inspectorStatus.textContent = hasKey ? 'Connected' : 'Demo';
+    }
+    function renderHistory() {
+      els.historyCount.textContent = String(state.histories.length);
+      if (!state.histories.length) {
+        els.historyList.innerHTML = '<div class="history-empty">Các cuộc trò chuyện bạn lưu sẽ xuất hiện ở đây.</div>';
+        return;
+      }
+      els.historyList.innerHTML = state.histories.map((history) => `
+        <button class="history-item ${history.id === state.activeId ? 'active' : ''}" type="button" data-history-id="${history.id}">
+          <i data-lucide="message-square" class="icon icon-sm"></i><span class="history-title">${escapeHtml(history.title)}</span><span class="history-date">${formatDate(history.updatedAt)}</span>
+        </button>`).join('');
+      bindIcons();
+    }
+    function renderMessages() {
+      els.welcomeState.style.display = state.messages.length ? 'none' : '';
+      els.messageList.innerHTML = state.messages.map((message, index) => {
+        if (message.loading) return `<article class="message assistant"><div class="message-avatar">CX</div><div class="message-body"><div class="message-meta"><span class="message-name">Codex</span><span>đang suy nghĩ</span></div><div class="typing"><span></span><span></span><span></span></div></div></article>`;
+        if (message.error) return `<article class="message assistant"><div class="message-avatar">CX</div><div class="message-body"><div class="message-meta"><span class="message-name">Codex</span><span>lỗi request</span></div><div class="error-box">${escapeHtml(message.content)}</div><div class="message-actions"><button class="mini-button" type="button" data-copy="${index}"><i data-lucide="copy" class="icon icon-sm"></i> Sao chép</button></div></div></article>`;
+        const isUser = message.role === 'user';
+        return `<article class="message ${isUser ? 'user' : 'assistant'}"><div class="message-avatar">${isUser ? 'U' : 'CX'}</div><div class="message-body"><div class="message-meta"><span class="message-name">${isUser ? 'Bạn' : 'Codex'}</span><span>${message.demo ? 'demo response' : (isUser ? 'prompt' : 'response')}</span></div><div class="message-content">${escapeHtml(message.content)}</div><div class="message-actions"><button class="mini-button" type="button" data-copy="${index}"><i data-lucide="copy" class="icon icon-sm"></i> Sao chép</button></div></div></article>`;
+      }).join('');
+      els.messageCount.textContent = String(state.messages.filter((message) => !message.loading).length);
+      els.tokenCount.textContent = estimateTokens(state.messages.filter((message) => !message.loading));
+      bindIcons();
+      requestAnimationFrame(() => { els.transcript.scrollTop = els.transcript.scrollHeight; });
+    }
+    function bindIcons() {
+      if (window.lucide) window.lucide.createIcons({ attrs: { 'aria-hidden': 'true' } });
+    }
+    function persistActiveConversation() {
+      if (!state.activeId || !state.messages.length) return;
+      const entry = state.histories.find((history) => history.id === state.activeId);
+      if (!entry) return;
+      entry.messages = state.messages.filter((message) => !message.loading);
+      entry.updatedAt = Date.now();
+      persistHistories();
+      renderHistory();
+    }
+    function startNewChat() {
+      if (state.messages.length && state.activeId) persistActiveConversation();
+      state.activeId = null;
+      state.messages = [];
+      els.chatTitle.textContent = 'Cuộc trò chuyện mới';
+      els.chatSubtitle.textContent = 'Hỏi Codex về code, ý tưởng và cách giải quyết vấn đề';
+      els.promptInput.value = '';
+      renderMessages();
+      renderHistory();
+      closeMobileSidebar();
+      els.promptInput.focus();
+    }
+    function loadConversation(id) {
+      const entry = state.histories.find((history) => history.id === id);
+      if (!entry) return;
+      state.activeId = id;
+      state.messages = entry.messages || [];
+      els.chatTitle.textContent = entry.title;
+      els.chatSubtitle.textContent = `${state.messages.length} tin nhắn · ${formatDate(entry.createdAt)}`;
+      renderMessages();
+      renderHistory();
+      closeMobileSidebar();
+    }
+    function ensureConversation(title) {
+      if (state.activeId) return;
+      state.activeId = uid();
+      state.histories.unshift({ id: state.activeId, title: title.slice(0, 56) || 'Cuộc trò chuyện mới', createdAt: Date.now(), updatedAt: Date.now(), messages: [] });
+      els.chatTitle.textContent = title.slice(0, 56) || 'Cuộc trò chuyện mới';
+      els.chatSubtitle.textContent = 'Đang trao đổi với Codex';
+      persistHistories();
+      renderHistory();
+    }
+    function buildInput() {
+      const input = [];
+      if (state.config.systemPrompt.trim()) input.push({ role: 'system', content: state.config.systemPrompt.trim() });
+      for (const message of state.messages) {
+        if (!message.loading && !message.error && (message.role === 'user' || message.role === 'assistant')) input.push({ role: message.role, content: message.content });
+      }
+      return input;
+    }
+    function extractAssistantText(data) {
+      if (typeof data?.output_text === 'string' && data.output_text.trim()) return data.output_text.trim();
+      const choice = data?.choices?.[0]?.message?.content;
+      if (typeof choice === 'string' && choice.trim()) return choice.trim();
+      if (Array.isArray(choice)) {
+        const joined = choice.map((part) => typeof part === 'string' ? part : part?.text || '').join('').trim();
+        if (joined) return joined;
+      }
+      if (Array.isArray(data?.output)) {
+        const joined = data.output.flatMap((item) => Array.isArray(item?.content) ? item.content : []).map((part) => part?.text || '').join('').trim();
+        if (joined) return joined;
+      }
+      return '';
+    }
+    async function callCodex() {
+      const endpoint = state.config.endpoint.trim();
+      const isChatCompletions = /\/chat\/completions(?:\?|$)/i.test(endpoint);
+      const payload = isChatCompletions
+        ? { model: FIXED_MODEL, messages: buildInput(), temperature: Number(state.config.temperature), reasoning_effort: FIXED_REASONING_EFFORT }
+        : { model: FIXED_MODEL, input: buildInput(), temperature: Number(state.config.temperature), reasoning: { effort: FIXED_REASONING_EFFORT } };
+      const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.config.apiKey.trim()}` }, body: JSON.stringify(payload) });
+      const data = await response.json().catch(() => ({}));
+      state.lastResponse = { status: response.status, ok: response.ok, data };
+      renderDebug();
+      if (!response.ok) {
+        const detail = data?.error?.message || data?.message || `Request thất bại (HTTP ${response.status})`;
+        throw new Error(detail);
+      }
+      const text = extractAssistantText(data);
+      if (!text) throw new Error('API trả về thành công nhưng không tìm thấy nội dung text trong response. Hãy kiểm tra response thô ở panel bên phải.');
+      return text;
+    }
+    async function answerDemo(prompt) {
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      const focus = prompt.length > 95 ? `${prompt.slice(0, 92)}...` : prompt;
+      return `Đây là demo mode vì bạn chưa nhập API key.\n\nMình đã nhận yêu cầu “${focus}”. Khi kết nối API, câu trả lời thật sẽ được lấy từ ${state.config.endpoint}. Bạn có thể mở Cấu hình API để thêm key, chọn model và đặt system prompt riêng.`;
+    }
+    async function submitPrompt(prompt) {
+      const cleanPrompt = prompt.trim();
+      if (!cleanPrompt || state.isLoading) return;
+      ensureConversation(cleanPrompt);
+      state.messages.push({ role: 'user', content: cleanPrompt });
+      els.promptInput.value = '';
+      state.isLoading = true;
+      els.sendBtn.disabled = true;
+      renderMessages();
+      state.messages.push({ role: 'assistant', content: '', loading: true });
+      renderMessages();
+      try {
+        const demo = !state.config.apiKey.trim();
+        const text = demo ? await answerDemo(cleanPrompt) : await callCodex();
+        state.messages = state.messages.filter((message) => !message.loading);
+        state.messages.push({ role: 'assistant', content: text, demo });
+      } catch (error) {
+        state.messages = state.messages.filter((message) => !message.loading);
+        state.messages.push({ role: 'assistant', content: error.message || 'Có lỗi không xác định khi gọi API.', error: true });
+      } finally {
+        state.isLoading = false;
+        els.sendBtn.disabled = false;
+        persistActiveConversation();
+        renderMessages();
+      }
+    }
+    function renderDebug() {
+      if (!state.lastResponse) return;
+      const prefix = `${state.lastResponse.ok ? 'HTTP OK' : 'HTTP ERROR'} · ${state.lastResponse.status}\n\n`;
+      els.debugOutput.innerHTML = `<pre class="debug-pre">${escapeHtml(prefix + JSON.stringify(state.lastResponse.data, null, 2))}</pre>`;
+    }
+    function exportConversation() {
+      if (!state.messages.length) { showToast('Chưa có nội dung để xuất.'); return; }
+      const payload = { exportedAt: new Date().toISOString(), model: state.config.model, endpoint: state.config.endpoint, messages: state.messages.filter((message) => !message.loading) };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `codex-desk-${new Date().toISOString().slice(0, 10)}.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+      showToast('Đã xuất cuộc trò chuyện.');
+    }
+
+    els.newChatBtn.addEventListener('click', startNewChat);
+    els.openSettingsBtn.addEventListener('click', openSettings);
+    els.topSettingsBtn.addEventListener('click', openSettings);
+    els.closeSettingsBtn.addEventListener('click', closeSettings);
+    els.cancelSettingsBtn.addEventListener('click', closeSettings);
+    els.mobileMenuBtn.addEventListener('click', openMobileSidebar);
+    els.mobileScrim.addEventListener('click', closeMobileSidebar);
+    els.exportBtn.addEventListener('click', exportConversation);
+    els.clearChatBtn.addEventListener('click', () => { if (!state.messages.length) return; state.messages = []; persistActiveConversation(); renderMessages(); showToast('Đã xóa nội dung phiên này.'); });
+    els.temperatureInput.addEventListener('input', () => { els.temperatureValue.textContent = els.temperatureInput.value; });
+    els.revealKeyBtn.addEventListener('click', () => {
+      const showing = els.apiKeyInput.type === 'text';
+      els.apiKeyInput.type = showing ? 'password' : 'text';
+      els.revealKeyBtn.setAttribute('aria-label', showing ? 'Hiện API key' : 'Ẩn API key');
+      els.revealKeyBtn.innerHTML = `<i data-lucide="${showing ? 'eye' : 'eye-off'}" class="icon"></i>`;
+      bindIcons();
+    });
+    els.clearKeyBtn.addEventListener('click', () => { els.apiKeyInput.value = ''; showToast('Đã xóa API key khỏi form. Nhấn Lưu cấu hình để áp dụng.'); });
+    els.settingsForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      state.config = { apiKey: els.apiKeyInput.value.trim(), endpoint: els.endpointInput.value.trim() || DEFAULT_CONFIG.endpoint, model: FIXED_MODEL, reasoningEffort: FIXED_REASONING_EFFORT, temperature: Number(els.temperatureInput.value), systemPrompt: els.systemPromptInput.value.trim() };
+      persistConfig();
+      updateConnectionUI();
+      closeSettings();
+      showToast(state.config.apiKey ? 'Đã lưu cấu hình API.' : 'Đã lưu. App đang ở demo mode.');
+    });
+    els.composerForm.addEventListener('submit', (event) => { event.preventDefault(); submitPrompt(els.promptInput.value); });
+    els.promptInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); submitPrompt(els.promptInput.value); }
+    });
+    document.addEventListener('click', async (event) => {
+      const historyItem = event.target.closest('[data-history-id]');
+      if (historyItem) loadConversation(historyItem.dataset.historyId);
+      const promptChip = event.target.closest('[data-prompt]');
+      if (promptChip) { els.promptInput.value = promptChip.dataset.prompt; els.promptInput.focus(); }
+      const copyButton = event.target.closest('[data-copy]');
+      if (copyButton) {
+        const message = state.messages[Number(copyButton.dataset.copy)];
+        if (!message) return;
+        try { await navigator.clipboard.writeText(message.content); showToast('Đã sao chép nội dung.'); }
+        catch { showToast('Không thể sao chép tự động trên trình duyệt này.'); }
+      }
+    });
+    document.addEventListener('keydown', (event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); openSettings(); }
+      if (event.key === 'Escape') { closeSettings(); closeMobileSidebar(); }
+    });
+    els.settingsModal.addEventListener('click', (event) => { if (event.target === els.settingsModal) closeSettings(); });
+
+    updateConnectionUI();
+    renderHistory();
+    renderMessages();
+    bindIcons();
+  </script>
+</body>
+</html>
