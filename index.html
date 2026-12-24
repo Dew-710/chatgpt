@@ -732,7 +732,11 @@
       state.lastResponse = { status: response.status, ok: response.ok, data };
       renderDebug();
       if (!response.ok) {
-        const detail = data?.error?.message || data?.message || `Request thất bại (HTTP ${response.status})`;
+        let detail = data?.error?.message || data?.message || `Request thất bại (HTTP ${response.status})`;
+        const unavailableModel = detail.match(/No available channel for model\s+([^\s]+).*?(?:request id|$)/i);
+        if (unavailableModel) {
+          detail = `Provider không có channel cho model ${unavailableModel[1]}. Model đang được khóa là ${FIXED_MODEL}, nên cần cấp quyền model này cho API key hoặc dùng đúng model ID xuất hiện trong /v1/models.`;
+        }
         throw new Error(detail);
       }
       const text = extractAssistantText(data);
