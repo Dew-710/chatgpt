@@ -244,6 +244,21 @@
     .message-meta { display: flex; align-items: center; gap: 8px; margin: 2px 0 7px; color: var(--ink-dim); font-size: 10px; }
     .message-name { color: var(--ink-soft); font-size: 11px; font-weight: 650; }
     .message-content { color: #e5eae6; font-size: 14px; line-height: 1.68; white-space: pre-wrap; word-break: break-word; }
+    .message.assistant .message-content { white-space: normal; font-size: 15px; line-height: 1.72; }
+    .message-content p { margin: 0 0 14px; }
+    .message-content p:last-child { margin-bottom: 0; }
+    .message-content h2, .message-content h3, .message-content h4 { margin: 24px 0 9px; color: #f6faf4; line-height: 1.3; }
+    .message-content h2 { font-size: 19px; }
+    .message-content h3 { font-size: 17px; }
+    .message-content h4 { font-size: 15px; }
+    .message-content ul, .message-content ol { margin: 6px 0 16px; padding-left: 23px; }
+    .message-content li { margin: 5px 0; padding-left: 3px; }
+    .message-content strong { color: #f8fbf7; font-weight: 700; }
+    .message-content a { color: var(--cyan); text-decoration: underline; text-decoration-color: rgba(124,232,223,.45); text-underline-offset: 3px; }
+    .message-content a:hover { color: var(--accent); }
+    .message-content code { padding: 2px 5px; border: 1px solid #35433b; border-radius: 4px; background: #111715; color: #d8fa8d; font-family: var(--mono); font-size: .88em; }
+    .message-content pre { max-width: 100%; overflow: auto; margin: 14px 0 17px; padding: 14px 15px; border: 1px solid #303c35; border-radius: 8px; background: #0a0e0d; box-shadow: inset 3px 0 0 #4f672d; }
+    .message-content pre code { display: block; padding: 0; border: 0; background: transparent; color: #d6e2d8; font-size: 12px; line-height: 1.6; white-space: pre; }
     .message.user .message-content { color: #f1f5ef; }
     .message-actions { display: flex; align-items: center; gap: 4px; margin-top: 8px; opacity: 0; transition: opacity .14s ease; }
     .message:hover .message-actions, .message-actions:focus-within { opacity: 1; }
@@ -574,6 +589,84 @@
     function escapeHtml(value) {
       return String(value).replace(/[&<>'"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[char]));
     }
+    function formatInlineMarkdown(value) {
+      let html = value;
+      html = html.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>');
+      html = html.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+      html = html.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+      html = html.replace(/__([^_\n]+)__/g, '<strong>$1</strong>');
+      return html;
+    }
+    function renderMarkdown(source) {
+      const lines = escapeHtml(String(source)).replace(/\r\n?/g, '\n').split('\n');
+      let html = '';
+      let paragraph = [];
+      let listType = null;
+      let listItems = [];
+      let codeLanguage = '';
+      let codeLines = [];
+      let inCode = false;
+      const flushParagraph = () => {
+        if (!paragraph.length) return;
+        html += `<p>${formatInlineMarkdown(paragraph.join('\n').replace(/\n/g, '<br>'))}</p>`;
+        paragraph = [];
+      };
+      const flushList = () => {
+        if (!listItems.length) return;
+        html += `<${listType}>${listItems.map((item) => `<li>${formatInlineMarkdown(item)}</li>`).join('')}</${listType}>`;
+        listItems = [];
+        listType = null;
+      };
+      const flushBlocks = () => { flushParagraph(); flushList(); };
+      for (const line of lines) {
+        const fence = line.match(/^```([^\s]*)\s*$/);
+        if (fence && !inCode) {
+          flushBlocks();
+          inCode = true;
+          codeLanguage = fence[1] || '';
+          codeLines = [];
+          continue;
+        }
+        if (inCode) {
+          if (line.trim() === '```') {
+            const languageClass = codeLanguage ? ` class="language-${escapeHtml(codeLanguage)}"` : '';
+            html += `<pre><code${languageClass}>${codeLines.join('\n')}</code></pre>`;
+            inCode = false;
+            codeLanguage = '';
+            codeLines = [];
+          } else {
+            codeLines.push(line);
+          }
+          continue;
+        }
+        const heading = line.match(/^(#{1,3})\s+(.+)$/);
+        if (heading) {
+          flushBlocks();
+          const tag = heading[1].length === 1 ? 'h2' : heading[1].length === 2 ? 'h3' : 'h4';
+          html += `<${tag}>${formatInlineMarkdown(heading[2])}</${tag}>`;
+          continue;
+        }
+        const unordered = line.match(/^\s*[-*]\s+(.+)$/);
+        const ordered = line.match(/^\s*\d+[.)]\s+(.+)$/);
+        if (unordered || ordered) {
+          flushParagraph();
+          const nextType = unordered ? 'ul' : 'ol';
+          if (listType && listType !== nextType) flushList();
+          listType = nextType;
+          listItems.push((unordered || ordered)[1]);
+          continue;
+        }
+        if (!line.trim()) {
+          flushBlocks();
+          continue;
+        }
+        if (listType) flushList();
+        paragraph.push(line);
+      }
+      if (inCode) html += `<pre><code>${codeLines.join('\n')}</code></pre>`;
+      flushBlocks();
+      return html || '<p></p>';
+    }
     function formatDate(timestamp) {
       return new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit' }).format(new Date(timestamp));
     }
@@ -637,7 +730,8 @@
         if (message.loading) return `<article class="message assistant"><div class="message-avatar">CX</div><div class="message-body"><div class="message-meta"><span class="message-name">Codex</span><span>đang suy nghĩ</span></div><div class="typing"><span></span><span></span><span></span></div></div></article>`;
         if (message.error) return `<article class="message assistant"><div class="message-avatar">CX</div><div class="message-body"><div class="message-meta"><span class="message-name">Codex</span><span>lỗi request</span></div><div class="error-box">${escapeHtml(message.content)}</div><div class="message-actions"><button class="mini-button" type="button" data-copy="${index}"><i data-lucide="copy" class="icon icon-sm"></i> Sao chép</button></div></div></article>`;
         const isUser = message.role === 'user';
-        return `<article class="message ${isUser ? 'user' : 'assistant'}"><div class="message-avatar">${isUser ? 'U' : 'CX'}</div><div class="message-body"><div class="message-meta"><span class="message-name">${isUser ? 'Bạn' : 'Codex'}</span><span>${message.demo ? 'demo response' : (isUser ? 'prompt' : 'response')}</span></div><div class="message-content">${escapeHtml(message.content)}</div><div class="message-actions"><button class="mini-button" type="button" data-copy="${index}"><i data-lucide="copy" class="icon icon-sm"></i> Sao chép</button></div></div></article>`;
+        const renderedContent = isUser ? escapeHtml(message.content) : renderMarkdown(message.content);
+        return `<article class="message ${isUser ? 'user' : 'assistant'}"><div class="message-avatar">${isUser ? 'U' : 'CX'}</div><div class="message-body"><div class="message-meta"><span class="message-name">${isUser ? 'Bạn' : 'Codex'}</span><span>${message.demo ? 'demo response' : (isUser ? 'prompt' : 'response')}</span></div><div class="message-content">${renderedContent}</div><div class="message-actions"><button class="mini-button" type="button" data-copy="${index}"><i data-lucide="copy" class="icon icon-sm"></i> Sao chép</button></div></div></article>`;
       }).join('');
       els.messageCount.textContent = String(state.messages.filter((message) => !message.loading).length);
       els.tokenCount.textContent = estimateTokens(state.messages.filter((message) => !message.loading));
