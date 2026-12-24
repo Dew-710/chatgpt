@@ -466,7 +466,7 @@
           <div class="field">
             <label for="endpointInput">Endpoint</label>
             <input id="endpointInput" type="url" placeholder="https://api.openai.com/v1/responses" autocomplete="off" />
-            <div class="field-hint">Responses API dùng body chuẩn Responses. Endpoint có đuôi <code>/chat/completions</code> sẽ dùng format Chat Completions.</div>
+            <div class="field-hint">Có thể nhập URL đầy đủ hoặc base URL dạng <code>/v1</code>. App sẽ tự nối <code>/responses</code>. Dùng đuôi <code>/chat/completions</code> nếu provider yêu cầu Chat Completions.</div>
           </div>
           <div class="field">
             <label for="modelInput">Model cố định</label>
@@ -694,6 +694,13 @@
       }
       return input;
     }
+    function resolveEndpoint(rawEndpoint) {
+      const endpoint = rawEndpoint.trim().replace(/\/+$/, '');
+      if (!endpoint) return `${DEFAULT_CONFIG.endpoint}`;
+      if (/\/(responses|chat\/completions)$/i.test(endpoint)) return endpoint;
+      if (/\/v1$/i.test(endpoint)) return `${endpoint}/responses`;
+      return endpoint;
+    }
     function extractAssistantText(data) {
       if (typeof data?.output_text === 'string' && data.output_text.trim()) return data.output_text.trim();
       const choice = data?.choices?.[0]?.message?.content;
@@ -709,12 +716,18 @@
       return '';
     }
     async function callCodex() {
-      const endpoint = state.config.endpoint.trim();
+      const endpoint = resolveEndpoint(state.config.endpoint);
       const isChatCompletions = /\/chat\/completions(?:\?|$)/i.test(endpoint);
       const payload = isChatCompletions
         ? { model: FIXED_MODEL, messages: buildInput(), temperature: Number(state.config.temperature), reasoning_effort: FIXED_REASONING_EFFORT }
         : { model: FIXED_MODEL, input: buildInput(), temperature: Number(state.config.temperature), reasoning: { effort: FIXED_REASONING_EFFORT } };
-      const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.config.apiKey.trim()}` }, body: JSON.stringify(payload) });
+      let response;
+      try {
+        response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.config.apiKey.trim()}` }, body: JSON.stringify(payload) });
+      } catch (error) {
+        const detail = error?.message ? ` (${error.message})` : '';
+        throw new Error(`Không kết nối được tới API${detail}. Kiểm tra URL, HTTPS và CORS của provider.`);
+      }
       const data = await response.json().catch(() => ({}));
       state.lastResponse = { status: response.status, ok: response.ok, data };
       renderDebug();
