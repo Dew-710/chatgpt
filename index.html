@@ -371,7 +371,7 @@
       <div class="sidebar-footer">
         <div class="connection-card">
           <div class="connection-top"><span class="connection-label">Kết nối hiện tại</span><span class="status-dot" id="connectionDot"></span></div>
-          <div class="connection-model" id="sidebarModel">gpt-5.6 · high</div>
+          <div class="connection-model" id="sidebarModel">gpt-6.1-sol · xhigh</div>
           <div class="connection-meta" id="connectionMeta">Chưa có API key · đang ở demo mode</div>
         </div>
         <button class="sidebar-settings" id="openSettingsBtn" type="button"><i data-lucide="sliders-horizontal" class="icon"></i> Cấu hình API</button>
@@ -416,7 +416,7 @@
           <label class="sr-only" for="promptInput">Nội dung câu hỏi</label>
           <textarea id="promptInput" rows="3" placeholder="Hỏi Codex bất cứ điều gì..." autocomplete="off"></textarea>
           <div class="composer-footer">
-            <div class="composer-meta"><span class="model-chip" id="composerModel">gpt-5.6 · high</span><span id="modeLabel">demo mode</span></div>
+            <div class="composer-meta"><span class="model-chip" id="composerModel">gpt-6.1-sol · xhigh</span><span id="modeLabel">demo mode</span></div>
             <button class="send-button" id="sendBtn" type="submit"><i data-lucide="arrow-up" class="icon icon-sm"></i><span>Gửi</span></button>
           </div>
         </form>
@@ -470,8 +470,8 @@
           </div>
           <div class="field">
             <label for="modelInput">Model cố định</label>
-            <input id="modelInput" type="text" value="gpt-5.6" readonly aria-readonly="true" autocomplete="off" />
-            <div class="field-hint">Codex Desk luôn gửi model <code>gpt-5.6</code> với reasoning effort <code>high</code>.</div>
+            <input id="modelInput" type="text" value="gpt-6.1-sol" readonly aria-readonly="true" autocomplete="off" />
+            <div class="field-hint">Codex Desk luôn gửi model <code>gpt-6.1-sol</code> với reasoning effort <code>xhigh</code>.</div>
           </div>
           <div class="field">
             <label for="temperatureInput">Temperature</label>
@@ -494,8 +494,8 @@
   <script>
     const CONFIG_KEY = 'codex-desk-config-v1';
     const HISTORY_KEY = 'codex-desk-history-v1';
-    const FIXED_MODEL = 'gpt-5.6';
-    const FIXED_REASONING_EFFORT = 'high';
+    const FIXED_MODEL = 'gpt-6.1-sol';
+    const FIXED_REASONING_EFFORT = 'xhigh';
     const DEFAULT_CONFIG = {
       apiKey: '',
       endpoint: 'https://api.openai.com/v1/responses',
